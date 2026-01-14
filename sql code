@@ -1,0 +1,235 @@
+CREATE DATABASE HR;
+USE HR;
+
+CREATE TABLE Employees (
+    emp_id INT,
+    emp_name VARCHAR(50),
+    department VARCHAR(30),
+    manager_id INT,
+    salary INT,
+    joining_date DATE
+);
+
+INSERT INTO Employees VALUES
+(1,'Ravi','IT',3,70000,'2021-01-10'),
+(2,'Anita','HR',4,50000,'2020-05-12'),
+(3,'Suresh','IT',NULL,120000,'2018-03-01'),
+(4,'Meena','HR',NULL,90000,'2017-07-20'),
+(5,'Kiran','Sales',6,60000,'2021-09-15'),
+(6,'Arjun','Sales',NULL,100000,'2016-11-10'),
+(7,'Pooja','IT',3,65000,'2022-02-01'),
+(8,'Rahul','Sales',6,55000,'2023-01-10');
+
+CREATE TABLE Orders (
+    order_id INT,
+    emp_id INT,
+    order_amount INT,
+    order_date DATE
+);
+INSERT INTO Orders VALUES
+(101,5,40000,'2023-01-05'),
+(102,5,25000,'2023-02-10'),
+(103,6,70000,'2023-01-15'),
+(104,7,15000,'2023-03-12'),
+(105,8,30000,'2023-02-25'),
+(106,6,50000,'2023-03-05'),
+(107,7,20000,'2023-04-10');
+
+-- 1. Find total sales made by each employee
+select emp_id,sum(order_amount) as Total_sales
+from Orders
+group by emp_id;
+
+-- or I need to retrieve their name as well so 
+with sales(emp_id,Total_sales) as(
+select emp_id,sum(order_amount) as Total_sales
+from Orders
+group by emp_id
+)
+select e.emp_id,e.emp_name,e.department,s.Total_sales
+from Employees e 
+join sales s
+on s.emp_id = e.emp_id;
+
+
+-- 2. Find employee names along with their total sales
+with sales(emp_id,Total_sales) as(
+select emp_id,sum(order_amount) as Total_sales
+from Orders
+group by emp_id
+)
+select e.emp_id,e.emp_name,s.Total_sales
+from Employees e 
+join sales s
+on s.emp_id = e.emp_id;
+
+-- or 
+SELECT e.emp_name, SUM(o.order_amount) AS total_sales
+FROM Employees e
+JOIN Orders o ON e.emp_id = o.emp_id
+GROUP BY e.emp_name;
+
+-- 3. Find employees who never made a sale
+select e.emp_name
+from Employees e
+left join Orders o 
+on e.emp_id = o.emp_id
+where o.order_amount is NULL;
+
+-- 4. Find the highest sale made by each employee
+with cte(emp_id,total_sales) as (select emp_id,sum(order_amount) as total_sales
+from Orders 
+group by emp_id
+)
+select e.emp_name,e.department,c.total_sales
+from Employees e
+join cte c
+on e.emp_id = c.emp_id
+where c.total_sales = (select max(total_sales) from cte);
+
+-- 5. Find average salary department-wise
+select department,avg(salary) as avg_dep_sal
+from Employees
+group by department
+
+-- 6. Find departments having average salary > 70000
+select department,avg(salary) as avg_dep_sal
+from Employees
+group by department
+having avg(salary) > 70000
+
+--7. Find employees who earn more than their manager
+select e.emp_id,e.emp_name,m.emp_id as manager_id,m.emp_name as manager_name ,e.salary,m.salary
+from Employees e 
+join Employees m
+on e.manager_id = m.emp_id
+where e.salary > m.salary
+
+update Employees
+set salary = 120000
+where emp_name = 'Arjun';
+
+update Employees
+set salary = 100000
+where emp_name = 'Suresh';  -- is only used for NULL values
+-- 8. Rank employees based on salary
+
+select emp_name,salary,
+rank() over(order by salary desc,emp_name asc) as rank_salary
+from Employees;
+
+-- 9. Find top 2 highest paid employees
+select emp_name,emp_id,salary
+from Employees
+order by salary desc
+offset 0 rows
+fetch next 2 rows only;
+
+-- or 
+
+with rank_s(emp_id,emp_name,rank_salary) as (
+select emp_id,emp_name,
+rank() over(order by salary desc) as rank_salary
+from Employees
+)
+select emp_name,emp_id,rank_salary
+from rank_s
+where rank_salary <= 2;
+
+-- 10. Find month-wise sales
+select month(order_date) AS mon, sum(order_amount) as total_sales
+from Orders
+group by month(order_date);
+
+
+--11. Find employees who made sales in more than one month
+SELECT emp_id
+FROM Orders
+GROUP BY emp_id
+HAVING COUNT(DISTINCT MONTH(order_date)) > 1;
+
+-- 12. Find cumulative sales per employee
+select emp_id,order_amount,
+sum(order_amount) over(partition by emp_id) as sales_sum
+from orders
+
+-- 13. Find department-wise total sales
+select e.department,sum(o.order_amount) as total_sales
+from Employees e
+join Orders o
+on e.emp_id = o.emp_id
+group by e.department;
+
+-- 14. Find employee who generated highest revenue
+with revenue(emp_id,rev) as (
+select emp_id,sum(order_amount) as rev
+from Orders
+group by emp_id
+)
+select e.emp_name,e.emp_id,e.department
+from Employees e 
+join revenue r
+on e.emp_id = r.emp_id
+where rev = (select max(rev) from revenue)
+
+-- 15. Find employees whose salary is above company average
+select emp_name,emp_id,salary
+from Employees
+where salary > (select avg(salary) from Employees)
+
+-- 16. Find employees hired after their manager
+select e.emp_id,e.emp_name
+from Employees e
+join Employees m 
+on e.manager_id = m.emp_id
+where e.joining_date > m.joining_date;
+
+--17. Find second highest order amount
+select max(order_amount) as sec_high_amount
+from Orders
+where order_amount < (select max(order_amount) from Orders)
+
+--18 Find the employee(s) who contributed the highest percentage of their department’s total sales.
+WITH emp_sales AS (
+    SELECT 
+        e.emp_id,
+        e.emp_name,
+        e.department,
+        SUM(o.order_amount) AS employee_sales
+    FROM Employees e
+    JOIN Orders o 
+        ON e.emp_id = o.emp_id
+    GROUP BY e.emp_id, e.emp_name, e.department
+),
+dept_sales AS (
+    SELECT 
+        department,
+        SUM(employee_sales) AS department_sales
+    FROM emp_sales
+    GROUP BY department
+),
+contribution AS (
+    SELECT 
+        e.emp_name,
+        e.department,
+        e.employee_sales,
+        d.department_sales,
+        ROUND(e.employee_sales * 100.0 / d.department_sales, 2) AS contribution_percentage,
+        RANK() OVER (
+            PARTITION BY e.department 
+            ORDER BY e.employee_sales * 1.0 / d.department_sales DESC
+        ) AS rnk
+    FROM emp_sales e
+    JOIN dept_sales d
+        ON e.department = d.department
+)
+
+SELECT 
+    emp_name,
+    department,
+    employee_sales,
+    department_sales,
+    contribution_percentage
+FROM contribution
+WHERE rnk = 1;
+
